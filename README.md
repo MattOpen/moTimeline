@@ -55,6 +55,10 @@ import 'motimeline/dist/moTimeline.css';
 ```html
 <link rel="stylesheet" href="moTimeline.css">
 <script src="moTimeline.umd.js"></script>
+<script>
+  // The UMD build sets window.MoTimeline to a namespace; the class is MoTimeline.MoTimeline
+  const tl = new MoTimeline.MoTimeline('#my-timeline', { theme: true });
+</script>
 ```
 
 ---
