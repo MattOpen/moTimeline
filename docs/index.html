@@ -276,7 +276,7 @@
 <body>
 
 <nav>
-  <span class="logo"><img src="favicon.svg" alt="moTimeline logo">moTimeline<span class="version">v2.20.0</span></span>
+  <span class="logo"><img src="favicon.svg" alt="moTimeline logo">moTimeline<span class="version">v2.20.1</span></span>
   <button class="nav-hamburger" id="navToggle" aria-label="Menu">&#9776;</button>
   <div class="nav-links" id="navLinks">
     <a href="#demo">Demo</a>
@@ -782,7 +782,8 @@ tl.<span class="fn">addItems</span>(items);</code></pre>
     <pre><code>&lt;<span class="fn">link</span>   rel=<span class="str">"stylesheet"</span> href=<span class="str">"moTimeline.css"</span>&gt;
 &lt;<span class="fn">script</span> src=<span class="str">"moTimeline.umd.js"</span>&gt;&lt;/<span class="fn">script</span>&gt;
 &lt;<span class="fn">script</span>&gt;
-  <span class="kw">const</span> tl = <span class="kw">new</span> <span class="fn">MoTimeline</span>(<span class="str">'#my-timeline'</span>, { theme: <span class="kw">true</span> });
+  <span class="cm">// window.MoTimeline is a namespace; the class is MoTimeline.MoTimeline</span>
+  <span class="kw">const</span> tl = <span class="kw">new</span> <span class="fn">MoTimeline.MoTimeline</span>(<span class="str">'#my-timeline'</span>, { theme: <span class="kw">true</span> });
 &lt;/<span class="fn">script</span>&gt;</code></pre>
 
     <h3>HTML structure (with theme) — what you write</h3>
