@@ -1,5 +1,5 @@
 /*!
- * moTimeline v2.20.1
+ * moTimeline v2.21.0
  * Responsive two-column timeline layout library
  * https://github.com/MattOpen/moTimeline
  * MIT License
@@ -27,7 +27,7 @@ const DEFAULTS = {
   animate: false,     // false | 'fade' | 'slide'
   renderCard: null,   // (item, cardEl) => void — custom card renderer; skips built-in HTML
   adSlots: null,      // { mode, interval, style, onEnterViewport, ads, onAdView, onAdClick } — see docs
-  watchImages: true,  // false = a late image never re-runs the layout (lists whose images have a fixed height)
+  watchImages: true,  // fallback without ResizeObserver only: false = a late image never re-runs the layout
 };
 
 // Options mirrored into CSS variables. Written inline only when passed, so the
@@ -146,6 +146,8 @@ export class MoTimeline {
     this._setUp = new WeakSet();
     // First child of each block below a prepend; _layout() starts it level.
     this._prependStarts = new WeakSet();
+    // Item heights at the last look, for the item ResizeObserver (_watchItemSize).
+    this._itemHeights = new WeakMap();
 
     this.init();
   }
@@ -341,7 +343,7 @@ export class MoTimeline {
 
     this._observeItems([newEl]);
 
-    if (this.settings.watchImages) {
+    if (!this._watchItemSize([newEl]) && this.settings.watchImages) {
       newEl.querySelectorAll('img').forEach((img) => {
         if (!img.complete) img.addEventListener('load', this._resizeHandler, { once: true });
       });
@@ -358,6 +360,8 @@ export class MoTimeline {
     if (this._observer) this._observer.disconnect();
     if (this._adObserver) this._adObserver.disconnect();
     if (this._adResizeObserver) this._adResizeObserver.disconnect();
+    if (this._itemResizeObserver) this._itemResizeObserver.disconnect();
+    this._itemHeights = new WeakMap();
 
     // Remove all library-managed elements (real items + ad slots)
     Array.from(this.element.children).forEach((child) => {
@@ -396,6 +400,11 @@ export class MoTimeline {
       this._sizeObserver.disconnect();
       this._sizeObserver = null;
     }
+    if (this._itemResizeObserver) {
+      this._itemResizeObserver.disconnect();
+      this._itemResizeObserver = null;
+    }
+    this._itemHeights = new WeakMap();
     Array.from(this.element.querySelectorAll('.mo-ad-slot')).forEach((s) => s.remove());
     instanceData.delete(this.element);
     MoTimeline.instances.delete(this);
@@ -550,10 +559,10 @@ export class MoTimeline {
     this._injectAdSlots(restItems);
     if (anchor) this._holdScroll(anchor, topItems);
 
-    // Re-layout after any unloaded images finish, because offsetHeight is
-    // based on text-only height until images are ready. watchImages: false
-    // skips this for images with a fixed height.
-    if (this.settings.watchImages) {
+    // Re-layout whenever an item changes height after placement (web font,
+    // image, changed content). Without ResizeObserver, fall back to image load
+    // events; watchImages: false skips that fallback.
+    if (!this._watchItemSize(newItems) && this.settings.watchImages) {
       newItems.forEach((item) => {
         item.querySelectorAll('img').forEach((img) => {
           if (!img.complete) {
@@ -1042,6 +1051,42 @@ export class MoTimeline {
     if (hold.ro) hold.ro.disconnect();
     (hold.scroller || window).removeEventListener('scroll', hold.onScroll);
     hold.styled.forEach(([n, value]) => { n.style.overflowAnchor = value; });
+  }
+
+  /**
+   * Re-run the layout when an item's height changes after it was placed: a web
+   * font that arrives late (font-display: swap), an image, content the page
+   * changes. Only a height change counts. The layout moves items between
+   * columns of the same width, so its own pass leaves heights as they are and
+   * does not feed back; a column switch settles after one more pass. Passes are
+   * throttled to one per frame. Items removed from the DOM are let go on their
+   * next report. Returns false where ResizeObserver is missing.
+   */
+  _watchItemSize(items) {
+    if (typeof ResizeObserver !== 'function') return false;
+    if (!this._itemResizeObserver) {
+      this._itemResizeObserver = new ResizeObserver((entries) => {
+        let changed = false;
+        entries.forEach(({ target }) => {
+          if (!target.isConnected) {
+            this._itemResizeObserver.unobserve(target);
+            this._itemHeights.delete(target);
+            return;
+          }
+          const height = target.offsetHeight;
+          if (this._itemHeights.get(target) !== height) {
+            this._itemHeights.set(target, height);
+            changed = true;
+          }
+        });
+        if (changed) this._resizeHandler();
+      });
+    }
+    items.forEach((item) => {
+      this._itemHeights.set(item, item.offsetHeight);
+      this._itemResizeObserver.observe(item);
+    });
+    return true;
   }
 
   _observeItems(items) {

@@ -1,6 +1,6 @@
 # moTimeline — Steckbrief
 
-**As of:** 2026-11-24 · **Type:** library (npm `motimeline`) · **Version:** 2.20.0
+**As of:** 2026-12-07 · **Type:** library (npm `motimeline`) · **Version:** 2.21.0
 
 > One-page summary of the repository's current state. History lives in the changelog of the [README](../README.md).
 > Whoever changes the repository updates this file in the same commit.
@@ -12,7 +12,8 @@ stacked layout, animations, infinite scroll and ad slots (`adSlots`). Since 2.15
 ad slots (`adSlots.ads`); since 2.16.0 each ad can set its own slot width (`style`); since 2.17.0 `theme` takes a
 name (`'default'` or `'gap'`); since 2.18.0 `prependItems()` puts newer items on top without the page jumping; since 2.19.0 `mo-early` with
 `--mo-twocol-min` shows the columns before the script runs; since 2.20.0 re-layouts run once per frame and
-`watchImages: false` stops images from triggering them.
+`watchImages: false` stops images from triggering them; since 2.21.0 a `ResizeObserver` on every item re-runs the
+layout on any height change (fonts, images, content), `watchImages` is only the fallback without it.
 
 ## Where things are
 
@@ -77,6 +78,12 @@ name (`'default'` or `'gap'`); since 2.18.0 `prependItems()` puts newer items on
   add nothing, a call after the pass books the next (fallback `setTimeout` 16 ms). `destroy()` cancels a booked frame.
   Image `load` listeners in `_initItems()` and `addItem()` only with `watchImages` (default `true`); `_holdScroll`
   waits for images regardless. Demo with pass counter: `example/images-throttled/`.
+- Item heights (2.21.0, Q324 in the portfolio protocol `kleinthema-portfolio-website-design-und-cv-2026-12-07`):
+  `_watchItemSize(items)` observes every item with `_itemResizeObserver` and keeps its `offsetHeight` in `_itemHeights`
+  (WeakMap); only a changed height calls `_resizeHandler`, so a column move does not loop. Called from `_initItems()`
+  and `insertItem()`; returns `false` without `ResizeObserver`, then the image `load` listeners (`watchImages`) run as
+  before. Disconnected items are unobserved on the next callback; `clear()` and `destroy()` disconnect. The docs page
+  runtime mirrors it as `_wis`/`_iro`/`_ih`.
 
 ## Picture
 

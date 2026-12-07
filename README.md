@@ -17,6 +17,7 @@ Works with any framework or a plain `<script>` tag.
 - **Zero dependencies** — no jQuery, no frameworks required
 - **Four layouts, one option** — `layout: 'fill'` fills the shorter column, `'rows'` alternates card and date across the spine, `'stacked'` keeps one column with a date gutter; `mirrorText` mirrors the right-hand column. See **[Layouts](#layouts)**.
 - **Responsive** — two columns on desktop, single column on mobile
+- **Self-correcting layout** — a `ResizeObserver` watches every item; when a card grows after the first layout (late images, web fonts, your own content), the columns are laid out again in the next frame
 - **Configurable breakpoints** — control column count at xs / sm / md / lg
 - **Badges & arrows** — numbered badges on the center line, directional arrows
 - **Optional theme** — `theme: 'default'` gives a built-in card theme with image banners and overlapping avatars; `theme: 'gap'` gives your own cards only the spacing; without a theme cards sit flush (masonry)
@@ -183,7 +184,7 @@ The library injects classes and elements into your markup. Here is what a fully 
 | `animate` | string \| boolean | `false` | Animate items as they scroll into view using `IntersectionObserver`. `'fade'` — items fade in. `'slide'` — left-column items slide in from the left, right-column items from the right. `true` = `'fade'`. Disable for individual items by adding `mo-visible` manually. Control speed via `--mo-animate-duration`. |
 | `renderCard` | function \| null | `null` | `(item, cardEl) => void`. When set, called for every item instead of the built-in HTML renderer. `cardEl` is the `.mo-card` div already placed inside the `<li>`. Populate it via `innerHTML` or DOM methods. The library still owns the `<li>`, column placement, spine, badge, arrow, `addItems()`, and scroll pagination. |
 | `adSlots` | object \| null | `null` | Inject ad slot placeholders into the timeline and observe them. See **Ad slots** below. |
-| `watchImages` | boolean | `true` | Re-run the layout when an image inside an item finishes loading. `false` for lists whose images have a fixed height: images then never trigger a re-layout. See **Re-layout while images load**. |
+| `watchImages` | boolean | `true` | Only for browsers without `ResizeObserver`: re-run the layout when an image inside an item finishes loading. `false` there for lists whose images have a fixed height. With `ResizeObserver` (all current browsers) every height change of an item re-runs the layout and this option has no effect. See **Re-layout while images load**. |
 
 </div>
 
@@ -241,7 +242,7 @@ The library injects classes and elements into your markup. Here is what a fully 
 ```js
 const tl = new MoTimeline(elementOrSelector, options);
 
-tl.refresh();                      // re-layout all items (called automatically on resize)
+tl.refresh();                      // re-layout all items (called automatically on resize and when an item changes its height)
 tl.initNewItems();                 // pick up <li> elements you added yourself (above the first item: like prependItems)
 tl.addItems(items);                // create and append <li> from an array of item objects (or JSON string)
 tl.prependItems(items, { keepScroll }); // insert above the first item; the visible content stays put
@@ -730,15 +731,15 @@ Example: [`example/no-jump/`](example/no-jump/) loads the script after 2 s (`?de
 
 ## Re-layout while images load
 
-An item reaches its full height only once its images have loaded, so the library listens for `load` on every image that is not complete yet and lays the list out again. The passes are throttled to one per frame (`requestAnimationFrame`):
+An item can grow after the first layout: an image loads, a web font replaces the fallback font (`font-display: swap`), the page changes the card's content. Since v2.21.0 every item is watched by a `ResizeObserver`, and any change of its height lays the list out again — whatever the cause. Moving an item to the other column does not change its height, so a pass does not trigger the next one. The passes are throttled to one per frame (`requestAnimationFrame`):
 
-- the first image that arrives is laid out in the next frame,
-- images arriving while a pass is booked add nothing, the booked pass sees their heights,
-- the last image is always followed by exactly one more pass.
+- the first change is laid out in the next frame,
+- changes arriving while a pass is booked add nothing, the booked pass sees their heights,
+- the last change is always followed by exactly one more pass.
 
 Window resizes, ad slots that change their height and a change of the list's width (`--mo-twocol-min`) take the same path. A tab in the background runs no frames; its list is laid out as soon as it is shown.
 
-**`watchImages: false`** turns the image listener off. Use it when every image has a fixed height — CSS `height` or `aspect-ratio`, or `width`/`height` attributes on the `<img>` — so a loading image cannot change the height of its item. The list is then laid out once at start (text heights included) and again only on resize, ad slots or `addItems()`. With images of unknown height it would leave items in the wrong column.
+**Without `ResizeObserver`** the library falls back to a `load` listener on every image that is not complete yet; fonts and other changes are then not seen. **`watchImages: false`** turns that listener off. Use it when every image has a fixed height — CSS `height` or `aspect-ratio`, or `width`/`height` attributes on the `<img>` — so a loading image cannot change the height of its item. The list is then laid out once at start (text heights included) and again only on resize, ad slots or `addItems()`. With images of unknown height it would leave items in the wrong column.
 
 ```js
 new MoTimeline('#my-timeline', { theme: 'gap', watchImages: false });
@@ -769,13 +770,17 @@ No framework option needed. Wrap the `<ul>` inside a Bootstrap `.container`:
 | [`example/livestamp/`](example/livestamp/) | Livestamp.js + Moment.js relative timestamps |
 | [`example/column-rounding/`](example/column-rounding/) | Column choice with fractional heights (v2.18.1 fix) |
 | [`example/no-jump/`](example/no-jump/) | Columns before the script, script loaded late (v2.19.0) |
-| [`example/images-throttled/`](example/images-throttled/) | Re-layout while images load, pass counter, `watchImages` (v2.20.0) |
+| [`example/images-throttled/`](example/images-throttled/) | Re-layout while images load, pass counter (v2.20.0; since v2.21.0 via `ResizeObserver`) |
 
 </div>
 
 ---
 
 ## Changelog
+
+### v2.21.0
+- Fix: **items left in the wrong column when they grew after the layout.** The layout only ran again on image `load`, window resize, ad slots and list width. A web font that replaced the fallback font after the first pass (`font-display: swap`, slow connection) made cards taller without any of these events, leaving gaps of several hundred pixels in long lists. Every item is now watched by a `ResizeObserver`; a change of its height re-runs the layout (one pass per frame). Added and inserted items are observed, removed ones dropped, `clear()` and `destroy()` disconnect.
+- Change: **`watchImages`** only applies without `ResizeObserver`, where the image `load` listener remains the fallback. With it, images are covered by the observer, including `watchImages: false`.
 
 ### v2.20.0
 - Change: **re-layout throttled per frame instead of debounced.** A late image, a window resize, an ad slot or a width change of the list now lays out in the next frame (`requestAnimationFrame`), at most once per frame, and the last event is always followed by one pass. Before, every event pushed the pass back by 100 ms, so images arriving in quick succession left gaps until the last one had loaded. Final layouts are unchanged.
